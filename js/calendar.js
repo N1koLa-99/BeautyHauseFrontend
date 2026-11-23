@@ -2006,10 +2006,11 @@ window.Calendar = (function () {
             const past = all
                 .filter(x => new Date(x.startAt) < now)
                 .sort((x, y) => new Date(y.startAt) - new Date(x.startAt));
-            // Предстоящи: от сега нататък, без отменените; най-близкият най-отгоре.
+            // Предстоящи: от сега нататък, без отменените; най-далечният отгоре,
+            // най-близкият най-отдолу — точно над „Минали часове“.
             const next = all
                 .filter(x => new Date(x.startAt) >= now && x.status !== 'cancelled')
-                .sort((x, y) => new Date(x.startAt) - new Date(y.startAt));
+                .sort((x, y) => new Date(y.startAt) - new Date(x.startAt));
             const HS = {
                 completed: ['Дошла', 'is-ok'], no_show: ['Не дошла', 'is-no'],
                 cancelled: ['Отменен', 'is-x'], booked: ['Без отметка', 'is-x']
