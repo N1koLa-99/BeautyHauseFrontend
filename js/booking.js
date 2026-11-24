@@ -482,7 +482,8 @@ document.addEventListener('DOMContentLoaded', () => {
             sessionStorage.setItem(PENDING_KEY, JSON.stringify({
                 srv: state.srv, emp: state.emp, sel: state.sel,
                 date: state.date, slot: state.slot,
-                note: $('bk-note') ? $('bk-note').value : ''
+                note: $('bk-note') ? $('bk-note').value : '',
+                policy: !!($('bk-policy') && $('bk-policy').checked)
             }));
         } catch (e) {}
     }
@@ -506,7 +507,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 employeeId: state.emp.id,
                 serviceId: state.srv.serviceId,
                 startAt: state.slot,
-                note: (noteOverride ?? ($('bk-note') ? $('bk-note').value : '')) || null
+                note: (noteOverride ?? ($('bk-note') ? $('bk-note').value : '')) || null,
+                acceptPolicy: true
             });
             clearPending();
             // Успех → стъпка 4
@@ -539,8 +541,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Условията при отказ — задължителна отметка преди „Потвърди часа“.
+    function policyOk() {
+        const cb = $('bk-policy');
+        if (!cb || cb.checked) return true;
+        const box = $('bk-policy-box');
+        box.classList.remove('is-err'); void box.offsetWidth; box.classList.add('is-err');
+        const msgBox = $('bk-note-msg');
+        if (msgBox) msgBox.innerHTML = `<div class="alert alert--err">Моля, отметни „Запознах се с условията“.</div>`;
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return false;
+    }
+    if ($('bk-policy')) $('bk-policy').addEventListener('change', e => {
+        if (e.target.checked) { $('bk-policy-box').classList.remove('is-err'); const m = $('bk-note-msg'); if (m) m.innerHTML = ''; }
+    });
+
     $('bk-confirm').addEventListener('click', async () => {
         if (!(state.emp && state.srv && state.slot)) return;
+        if (!policyOk()) return;
 
         // Не е вписан (или сесията е изтекла) -> пазим избора, пращаме към вход
         // и след това часът се довършва сам.
@@ -589,7 +607,10 @@ document.addEventListener('DOMContentLoaded', () => {
         goStep(3);
         updateSummary();
         if ($('bk-note') && pending.note) $('bk-note').value = pending.note;
+        if ($('bk-policy')) $('bk-policy').checked = !!pending.policy;
 
+        // Довършва се само ако условията вече са отметнати (иначе чака отметката и бутона).
+        if (!pending.policy) { clearPending(); return true; }
         await doConfirm(pending.note);
         return true;
     }

@@ -1861,6 +1861,8 @@ window.Calendar = (function () {
                        <span class="hint">Цена</span><b style="color:var(--rose-deep);font-family:var(--font-display);font-size:1.4rem">${r2(finalPrice).toLocaleString('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</b></div>`;
 
             const canCancelWithReason = cfg.editable && cfg.cancelBooking && b.status === 'booked';
+            // Такси (късна отмяна / неявяване) — само където се виждат пари.
+            const feesOn = !!(cfg.editable && cfg.setStatus && !cfg.hidePrices && b.clientKey && b.clientKey !== 'n');
             let actions = '';
             if (cfg.editable) {
                 // Редакция: ръчни и онлайн часове (напр. сбъркана процедура); в чужд график — само ръчни.
@@ -1901,6 +1903,7 @@ window.Calendar = (function () {
                             : `<span style="display:inline-flex;align-items:center;gap:.35rem;background:var(--line);color:var(--ink-soft);border-radius:999px;padding:.22rem .65rem;font-size:.76rem;font-weight:700">Въведен ръчно</span>`}</div>
                     </div>
                     ${cfg.hidePrices ? '' : priceBlock}
+                    ${feesOn ? '<div class="md-fees" hidden></div>' : ''}
                     ${actions}
                     <div class="md-msg" style="margin-top:.8rem"></div>
                     <div class="md-hist" hidden></div>
@@ -1950,9 +1953,10 @@ window.Calendar = (function () {
                     const d = discInp ? Math.max(0, Math.min(100, +discInp.value || 0)) : curDisc;
                     if (pv != null && Math.abs(pv - r2(orig * (100 - d) / 100)) > 0.004) fixed = pv;
                 }
+                const payIds = [...backdrop.querySelectorAll('.md-fee__pay input:checked')].map(i => +i.value);
                 run(async () => {
-                    if (fixed != null) await cfg.setStatus(b.id, 'completed', fixed);
-                    else { await saveDiscount(); await cfg.setStatus(b.id, 'completed'); }
+                    if (fixed != null) await cfg.setStatus(b.id, 'completed', fixed, payIds);
+                    else { await saveDiscount(); await cfg.setStatus(b.id, 'completed', null, payIds); }
                 });
             });
             const reopen = backdrop.querySelector('.md-reopen');
@@ -1966,19 +1970,33 @@ window.Calendar = (function () {
                 }
             });
             const absent = backdrop.querySelector('.md-absent');
-            if (absent) absent.addEventListener('click', () => run(() => cfg.setStatus(b.id, 'no_show')));
+            if (absent) absent.addEventListener('click', () => run(async () => {
+                await cfg.setStatus(b.id, 'no_show');
+                if (feesOn) await offerFee(b, 'no_show');
+            }));
             const cancelWithReason = backdrop.querySelector('.md-cancel');
             if (cancelWithReason) cancelWithReason.addEventListener('click', () => {
+                // Клиентът отменя по-малко от 24 ч преди часа -> по избор такса 50% (одобрява се веднага).
+                const askLate = () => feesOn && isLateForFee(b)
+                    && confirm(`Клиентът отменя по-малко от 24 ч преди часа.\n\nДа се начисли ли такса 50% (${eur(feeOf(b))})? Ще се доплати при следващото посещение.\n\nОК = с такса · Отказ = без такса`);
+                const cancelIt = async (reason, late) => {
+                    await cfg.cancelBooking(b.id, reason, late);
+                    if (late) await approveFeeOf(b);
+                };
                 // Ръчно въведен час -> без причина и без имейл, само потвърждение.
                 if (!b.isOnline) {
-                    if (confirm('Да отменя ли този час?')) run(() => cfg.cancelBooking(b.id, ''));
+                    if (!confirm('Да отменя ли този час?')) return;
+                    const late = askLate();
+                    run(() => cancelIt('', late));
                     return;
                 }
                 const reason = window.prompt('Причина за отмяната — клиентът ще я види в имейла/SMS-а:');
                 if (reason === null) return; // отказ
                 if (!reason.trim()) { msg.innerHTML = `<div class="alert alert--err">Трябва да въведеш причина.</div>`; return; }
-                run(() => cfg.cancelBooking(b.id, reason.trim()));
+                const late = askLate();
+                run(() => cancelIt(reason.trim(), late));
             });
+            if (feesOn) loadFees(b, backdrop, () => document.body.contains(backdrop));
             const del = backdrop.querySelector('.md-del');
             if (del) del.addEventListener('click', () => { if (confirm('Да изтрия ли този час?')) run(() => cfg.deleteBk(b.id)); });
             const mdH = backdrop.querySelector('.md-h'), mdM = backdrop.querySelector('.md-m');
@@ -1990,6 +2008,106 @@ window.Calendar = (function () {
                 };
                 mdH.addEventListener('change', onDur); mdM.addEventListener('change', onDur);
             }
+        }
+
+        // ---------- Такса при късна отмяна (< 24 ч) / неявяване ----------
+        // 50% от цената за плащане; важи за часове от 1 декември 2026.
+        const FEE_FROM = new Date('2026-12-01T00:00:00');
+        const eur = v => r2m(v).toLocaleString('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+        function r2m(v) { const n = Number(v) || 0; return Math.sign(n) * Math.round(Math.abs(n) * 100 + 1e-6) / 100; }
+        const feeOf = b => r2m(((b.priceFinal != null) ? b.priceFinal : (b.priceSnapshot || 0)) * 0.5);
+        const isLateForFee = b => { const t = new Date(b.startAt); return t >= FEE_FROM && t.getTime() < Date.now() + 24 * 3600 * 1000; };
+        const feeDay = iso => { const d = new Date(iso); return `${d.getDate()}.${pad(d.getMonth() + 1)}`; };
+        const FEE_WHY = { no_show: 'Неявяване', late_cancel: 'Отмяна в последния момент' };
+
+        async function feesFor(b) {
+            try { return (await window.API.get(`/fees?key=${encodeURIComponent(b.clientKey)}`)) || []; }
+            catch (e) { return []; }
+        }
+        // Таксата на часа -> одобрена (персоналът е избрал „с такса“ при отмяната).
+        async function approveFeeOf(b) {
+            const f = (await feesFor(b)).find(x => x.bookingId === b.id);
+            if (f && f.canDecide && f.status === 'pending') await window.API.patch(`/fees/${f.id}`, { status: 'approved' });
+        }
+        // След „Не присъства“: таксата е създадена (чака решение) -> питаме веднага.
+        async function offerFee(b, why) {
+            const f = (await feesFor(b)).find(x => x.bookingId === b.id);
+            if (!f || !f.canDecide || f.status !== 'pending') return;
+            const ok = window.confirmBox
+                ? await window.confirmBox({
+                    title: why === 'no_show' ? 'Такса за неявяване' : 'Такса за късна отмяна',
+                    text: `50% от цената — ${eur(f.amount)}. Да се начисли ли? Ще се доплати при следващото посещение. Можеш да решиш и по-късно от часа.`,
+                    ok: 'Начисли таксата', cancel: 'Реши по-късно' })
+                : confirm(`Такса 50% — ${eur(f.amount)}. Да се начисли ли?`);
+            if (ok) await window.API.patch(`/fees/${f.id}`, { status: 'approved' });
+        }
+
+        // Таксите в попъпа: на самия пропуснат час (решение) и открити такси на клиентката
+        // (при следващото посещение — „Включи в плащането“).
+        async function loadFees(b, backdrop, alive) {
+            const box = backdrop.querySelector('.md-fees');
+            if (!box) return;
+            const all = await feesFor(b);
+            if (!alive()) return;
+            const visit = b.status === 'booked' || b.status === 'completed';
+            const own = all.filter(f => f.bookingId === b.id);
+            const open = visit ? all.filter(f => f.bookingId !== b.id && (f.status === 'pending' || f.status === 'approved')) : [];
+            const paidHere = all.filter(f => f.status === 'paid' && f.paidBookingId === b.id);
+            const list = [...own, ...open, ...paidHere.filter(f => !own.includes(f))];
+            if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+
+            const row = f => {
+                const mine = f.bookingId === b.id;
+                const head = `${FEE_WHY[f.reason] || 'Такса'}${mine ? '' : ` · ${feeDay(f.startAt)} · ${esc(f.serviceName)}`}`;
+                let state = '', btns = '';
+                if (f.status === 'pending') {
+                    state = f.canDecide ? 'Чака решение' : `Чака решение от ${esc(f.employeeName.split(' ')[0])}`;
+                    if (f.canDecide) btns = `<button class="btn btn--primary" data-fee="${f.id}" data-st="approved">Начисли</button><button class="btn btn--ghost" data-fee="${f.id}" data-st="waived">Опрости</button>`;
+                } else if (f.status === 'approved') {
+                    state = mine ? 'Начислена — доплаща се при следващото посещение' : 'Начислена — за плащане';
+                    if (f.canDecide) btns = `<button class="btn btn--ghost" data-fee="${f.id}" data-st="waived">Опрости</button>`;
+                } else if (f.status === 'waived') {
+                    state = `Опростена${f.decidedByName ? ' от ' + esc(f.decidedByName.split(' ')[0]) : ''}`;
+                    if (f.canDecide) btns = `<button class="btn btn--ghost" data-fee="${f.id}" data-st="approved">Начисли все пак</button>`;
+                } else if (f.status === 'paid') {
+                    state = f.paidBookingId === b.id ? 'Платена с този час' : `Платена на ${feeDay(f.paidAt)}`;
+                }
+                const pay = (!mine && f.status === 'approved' && visit)
+                    ? `<label class="md-fee__pay"><input type="checkbox" value="${f.id}" data-amt="${f.amount}"${b.status === 'booked' ? ' checked' : ''}> Включи в плащането</label>` : '';
+                return `<div class="md-fee is-${f.status}">
+                    <div class="md-fee__top"><span><b style="font-size:.88rem">${head}</b></span><b>${eur(f.amount)}</b></div>
+                    <div class="md-fee__sub">${state}</div>
+                    ${pay}${btns ? `<div class="md-fee__btns">${btns}</div>` : ''}
+                </div>`;
+            };
+            box.innerHTML = list.map(row).join('') + `<div class="md-fee-total hint" style="font-size:.82rem"></div>`;
+            box.hidden = false;
+
+            // Общо за плащане = цената на часа + отметнатите такси.
+            const priceInp = backdrop.querySelector('.md-price');
+            const total = box.querySelector('.md-fee-total');
+            const upd = () => {
+                const extra = [...box.querySelectorAll('.md-fee__pay input:checked')].reduce((a, i) => a + (+i.dataset.amt || 0), 0);
+                const base = priceInp ? (+String(priceInp.value).replace(',', '.') || 0) : ((b.priceFinal != null) ? b.priceFinal : (b.priceSnapshot || 0));
+                total.innerHTML = extra > 0 ? `Общо за плащане: <b>${eur(base + extra)}</b> (час ${eur(base)} + такса ${eur(extra)})` : '';
+            };
+            box.querySelectorAll('.md-fee__pay input').forEach(i => i.addEventListener('change', upd));
+            if (priceInp) priceInp.addEventListener('input', upd);
+            const disc = backdrop.querySelector('.md-disc');
+            if (disc) disc.addEventListener('input', upd);
+            upd();
+
+            box.querySelectorAll('[data-fee]').forEach(btn => btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                try {
+                    await window.API.patch(`/fees/${btn.dataset.fee}`, { status: btn.dataset.st });
+                    await loadFees(b, backdrop, alive);
+                } catch (err) {
+                    btn.disabled = false;
+                    const m = backdrop.querySelector('.md-msg');
+                    if (m) m.innerHTML = `<div class="alert alert--err">${esc(err.message)}</div>`;
+                }
+            }));
         }
 
         // Предстоящи + минали часове на клиентката — най-отдолу в попъпа на часа.

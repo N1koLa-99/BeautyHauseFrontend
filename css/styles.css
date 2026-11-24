@@ -3745,3 +3745,28 @@ html.pf-lock, html.pf-lock body { overflow: hidden; }
 .md-hist__d small { display: block; font-size: .72rem; color: var(--ink-soft); }
 .md-hist__gap { height: .9rem; }
 .md-reopen { color: var(--rose-deep); }
+
+/* Условия при отказ — при онлайн записване (24.11.2026) */
+.bk-policy { margin-top: 1.2rem; padding: 1rem 1.1rem; border-radius: var(--r-md); background: var(--blush-soft); font-size: .86rem; line-height: 1.5; color: var(--ink-soft); }
+.bk-policy__t { font-weight: 800; color: var(--rose-deep); margin-bottom: .45rem; font-size: .9rem; }
+.bk-policy p { margin: 0 0 .5rem; }
+.bk-policy__soft { font-style: italic; }
+.bk-policy__ok { display: flex; align-items: center; gap: .55rem; margin-top: .7rem; font-weight: 700; color: var(--ink); cursor: pointer; }
+.bk-policy__ok input { width: 20px; height: 20px; accent-color: var(--rose-deep); flex: none; }
+.bk-policy.is-err { box-shadow: 0 0 0 2px #D9534F; animation: bkShake .35s; }
+@keyframes bkShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* Такса при късна отмяна / неявяване — в попъпа на часа */
+.md-fees { margin: 1rem 0 0; display: flex; flex-direction: column; gap: .55rem; }
+.md-fee { border: 1px solid var(--line); border-radius: var(--r-md); padding: .7rem .85rem; font-size: .86rem; }
+.md-fee.is-pending { border-color: #E8B04B; background: #FFF8EA; }
+.md-fee.is-approved { border-color: #D9534F; background: #FDF0EF; }
+.md-fee.is-waived, .md-fee.is-paid { opacity: .75; }
+.md-fee__top { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.md-fee__top > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.md-fee__top > b { flex: none; font-size: 1rem; white-space: nowrap; }
+.md-fee__sub { color: var(--ink-soft); font-size: .78rem; margin-top: .15rem; }
+.md-fee__btns { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .55rem; }
+.md-fee__btns .btn { --pad-y: .4rem; --pad-x: .8rem; font-size: .8rem; }
+.md-fee__pay { display: flex; align-items: center; gap: .5rem; margin-top: .55rem; font-weight: 700; cursor: pointer; }
+.md-fee__pay input { width: 18px; height: 18px; accent-color: #D9534F; }

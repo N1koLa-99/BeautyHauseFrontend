@@ -28,6 +28,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Процент — до 4 знака, без излишни нули (70 -> „70“, 66.6667 -> „66,6667“).
     const fmtPct = v => (Math.round((Number(v) || 0) * 10000) / 10000).toLocaleString('bg-BG', { maximumFractionDigits: 4 });
     const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    // Тяло за „Приключи / Не присъства“: цена (по избор) + платени такси (по избор).
+    const statusBody = (status, price, payFeeIds) => Object.assign({ status },
+        price != null ? { price } : {}, (payFeeIds && payFeeIds.length) ? { payFeeIds } : {});
     let BOSS_ID = 0;   // id на шефа (от /employees по роля) — надеждно, без session id
 
     function fmt(iso) {
@@ -59,8 +62,8 @@ document.addEventListener('DOMContentLoaded', () => {
             services: (services || []).map(s => ({ serviceId: s.serviceId, serviceName: s.serviceName, durationMinutes: s.durationMinutes, price: s.price })),
             fetchMonth: (f, t) => API.get(`/me/calendar?from=${f}&to=${t}`),
             createBooking: (dto) => API.post('/me/bookings', dto),
-            setStatus: (id, st, price) => API.patch(`/bookings/${id}/status`, price != null ? { status: st, price } : { status: st }),
-            cancelBooking: (id, reason) => API.post(`/bookings/${id}/cancel`, { reason }),
+            setStatus: (id, st, price, payFeeIds) => API.patch(`/bookings/${id}/status`, statusBody(st, price, payFeeIds)),
+            cancelBooking: (id, reason, lateFee) => API.post(`/bookings/${id}/cancel`, { reason, lateFee: !!lateFee }),
             setDiscount: (id, pct) => API.put(`/bookings/${id}/discount`, { discountPercent: pct }),
             setDuration: (id, min) => API.put(`/bookings/${id}/duration`, { durationMinutes: min }),
             deleteBk: (id) => API.del(`/bookings/${id}`)
@@ -75,8 +78,8 @@ document.addEventListener('DOMContentLoaded', () => {
             services: (services || []).map(s => ({ serviceId: s.serviceId, serviceName: s.serviceName, durationMinutes: s.durationMinutes, price: s.price })),
             fetchMonth: (f, t) => API.get(`/reports/employee-calendar?employeeId=${staffId}&from=${f}&to=${t}`),
             createBooking: (dto) => API.post(`/reports/bookings?employeeId=${staffId}`, dto),
-            setStatus: (id, st, price) => API.patch(`/bookings/${id}/status`, price != null ? { status: st, price } : { status: st }),
-            cancelBooking: (id, reason) => API.post(`/bookings/${id}/cancel`, { reason }),
+            setStatus: (id, st, price, payFeeIds) => API.patch(`/bookings/${id}/status`, statusBody(st, price, payFeeIds)),
+            cancelBooking: (id, reason, lateFee) => API.post(`/bookings/${id}/cancel`, { reason, lateFee: !!lateFee }),
             setDiscount: (id, pct) => API.put(`/reports/bookings/${id}/discount`, { discountPercent: pct }),
             setDuration: (id, min) => API.put(`/reports/bookings/${id}/duration`, { durationMinutes: min }),
             deleteBk: (id) => API.del(`/reports/bookings/${id}`), deleteAny: true
@@ -93,7 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
             fetchMonth: (f, t) => API.get(`/me/shared-calendar?ownerId=${ownerId}&from=${f}&to=${t}`),
             createBooking: (dto) => API.post(`/me/shared-bookings?ownerId=${ownerId}`, dto),
             setStatus: (id, st) => API.patch(`/bookings/${id}/status`, { status: st }),
-            cancelBooking: (id, reason) => API.post(`/bookings/${id}/cancel`, { reason }),
+            cancelBooking: (id, reason, lateFee) => API.post(`/bookings/${id}/cancel`, { reason, lateFee: !!lateFee }),
             setDuration: (id, min) => API.put(`/bookings/${id}/duration`, { durationMinutes: min }),
             deleteBk: (id) => API.del(`/bookings/${id}`)
         });
@@ -141,8 +144,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? API.get(`/reports/employee-calendar?employeeId=${empId}&from=${f}&to=${t}`)
                 : API.get(`/reports/calendar?from=${f}&to=${t}`),
             createBooking: (dto) => API.post(`/reports/bookings?employeeId=${dto.employeeId}`, dto),
-            setStatus: (id, st, price) => API.patch(`/bookings/${id}/status`, price != null ? { status: st, price } : { status: st }),
-            cancelBooking: (id, reason) => API.post(`/bookings/${id}/cancel`, { reason }),
+            setStatus: (id, st, price, payFeeIds) => API.patch(`/bookings/${id}/status`, statusBody(st, price, payFeeIds)),
+            cancelBooking: (id, reason, lateFee) => API.post(`/bookings/${id}/cancel`, { reason, lateFee: !!lateFee }),
             setDiscount: (id, pct) => API.put(`/reports/bookings/${id}/discount`, { discountPercent: pct }),
             setDuration: (id, min) => API.put(`/reports/bookings/${id}/duration`, { durationMinutes: min }),
             deleteBk: (id) => API.del(`/reports/bookings/${id}`), deleteAny: true
@@ -1480,7 +1483,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         + (which === 'past' ? `<div id="rev-form"></div>` : '')
                     : `<div class="panel center"><p class="hint" style="margin:0">${which === 'up' ? 'Нямаш предстоящи часове.' : 'Нямаш минали часове.'}</p></div>`;
                 box.querySelectorAll('.bk-cancel').forEach(btn =>
-                    btn.addEventListener('click', () => act(btn, () => API.patch('/bookings/' + btn.dataset.id, { cancel: true }))));
+                    btn.addEventListener('click', () => cancelMine(btn, arr.find(x => x.id === +btn.dataset.id))));
                 box.querySelectorAll('.rev-open').forEach(btn =>
                     btn.addEventListener('click', () => openReviewForm(+btn.dataset.id)));
             }
@@ -1489,6 +1492,27 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (err) {
             list.innerHTML = `<div class="alert alert--err">${esc(err.message)}</div>`;
         }
+    }
+
+    // Отмяна от клиента. По-малко от 24 ч преди часа (от 1 декември 2026) -> предупреждение за таксата 50%.
+    const FEE_FROM = new Date('2026-12-01T00:00:00');
+    async function cancelMine(btn, b) {
+        if (!b) return;
+        const start = new Date(b.startAt);
+        const late = start >= FEE_FROM && start.getTime() < Date.now() + 24 * 60 * 60 * 1000;
+        const price = (b.priceFinal != null ? b.priceFinal : b.priceSnapshot) || 0;
+        const fee = Math.round(price * 50) / 100;
+        const ok = await confirmBox(late ? {
+            title: 'Отмяна в последния момент',
+            text: `До часа остават по-малко от 24 часа. Ако го отмениш сега, се начислява такса 50% от цената (${money(fee)}), която се доплаща при следващото посещение. При непредвидени ситуации се обади в салона — ще подходим с разбиране.`,
+            ok: 'Отмени часа', cancel: 'Остави часа'
+        } : {
+            title: 'Да отменим ли часа?',
+            text: `${b.serviceName} при ${b.employeeName}, ${fmt(b.startAt)}.`,
+            ok: 'Отмени часа', cancel: 'Не'
+        });
+        if (!ok) return;
+        act(btn, () => API.patch('/bookings/' + b.id, late ? { cancel: true, acceptLateFee: true } : { cancel: true }));
     }
 
     async function act(btn, fn) {

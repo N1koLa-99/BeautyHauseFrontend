@@ -10,11 +10,24 @@
     var AZURE_API_BASE = 'https://beautyhouse.azurewebsites.net/api';
 
     // (Локален backend — само ако някога решиш да разработваш срещу него.)
-    var LOCAL_API_BASE = 'https://localhost:7066/api';
+    var LOCAL_API_BASE = 'http://localhost:5198/api';
+
+    function useLocalApi() {
+        var h = location.hostname;
+        if (h !== 'localhost' && h !== '127.0.0.1') return false;
+        try {
+            var q = new URLSearchParams(location.search).get('api');
+            if (q === 'local') localStorage.setItem('bh_api', 'local');
+            if (q === 'azure') localStorage.removeItem('bh_api');
+            return localStorage.getItem('bh_api') === 'local';
+        } catch (e) { return false; }
+    }
 
     window.BH_CONFIG = {
         // Основен адрес на API-то (без завършващ слаш).
-        API_BASE: AZURE_API_BASE,
+        // Локален тест: отвори сайта от Live Server (localhost:5500) с ?api=local —
+        // помни се в браузъра, докато не отвориш с ?api=azure. На истинския сайт не важи.
+        API_BASE: useLocalApi() ? LOCAL_API_BASE : AZURE_API_BASE,
 
         // Колко минути да се добавят към времето, което клиентът вижда на сайта.
         // 0 = клиентът вижда само процедурата (поддръжка 1:30), а почивката от 10 мин
