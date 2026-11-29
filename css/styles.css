@@ -3744,6 +3744,8 @@ html.pf-lock, html.pf-lock body { overflow: hidden; }
 .md-hist .is-up { background: var(--blush-soft); color: var(--rose-deep); }
 .md-hist__d small { display: block; font-size: .72rem; color: var(--ink-soft); }
 .md-hist__gap { height: .9rem; }
+.md-hist .is-cur { background: var(--rose-deep); color: #fff; }
+.md-hist__list li.md-hist__me { background: var(--blush-soft); border-radius: 10px; padding-left: .5rem; padding-right: .5rem; }
 .md-reopen { color: var(--rose-deep); }
 
 /* Условия при отказ — при онлайн записване (24.11.2026) */

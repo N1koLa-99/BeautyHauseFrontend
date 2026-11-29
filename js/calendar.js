@@ -2120,14 +2120,20 @@ window.Calendar = (function () {
             catch (e) { if (alive()) box.hidden = true; return; }
             if (!alive()) return;
             const now = new Date();
-            const all = (h && h.bookings || []).filter(x => x.id !== b.id);
+            const list = (h && h.bookings || []);
+            const all = list.filter(x => x.id !== b.id);
             const past = all
                 .filter(x => new Date(x.startAt) < now)
                 .sort((x, y) => new Date(y.startAt) - new Date(x.startAt));
+            // Отвореният час също стои в „Предстоящи“ (отбелязан „Този час“),
+            // ако е днес или по-нататък и не е отменен.
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const cur = list.find(x => x.id === b.id);
             // Предстоящи: от сега нататък, без отменените; най-далечният отгоре,
             // най-близкият най-отдолу — точно над „Минали часове“.
             const next = all
                 .filter(x => new Date(x.startAt) >= now && x.status !== 'cancelled')
+                .concat(cur && cur.status !== 'cancelled' && new Date(cur.startAt) >= today ? [cur] : [])
                 .sort((x, y) => new Date(y.startAt) - new Date(x.startAt));
             const HS = {
                 completed: ['Дошла', 'is-ok'], no_show: ['Не дошла', 'is-no'],
@@ -2140,9 +2146,10 @@ window.Calendar = (function () {
                 booked: ['Записан', 'is-up'], completed: ['Приключен', 'is-ok'], no_show: ['Не дошла', 'is-no']
             };
             const rowNext = x => {
-                const [lbl, cls] = NS[x.status] || [x.status, 'is-x'];
+                const me = x.id === b.id;
+                const [lbl, cls] = me ? ['Този час', 'is-cur'] : (NS[x.status] || [x.status, 'is-x']);
                 const pr = (!cfg.hidePrices && x.price != null) ? `<em>${(+x.price).toLocaleString('bg-BG', { maximumFractionDigits: 2 })} €</em>` : '';
-                return `<li><span class="md-hist__d">${d(x.startAt)}<small>${x.startAt.slice(11, 16)}</small></span>
+                return `<li${me ? ' class="md-hist__me"' : ''}><span class="md-hist__d">${d(x.startAt)}<small>${x.startAt.slice(11, 16)}</small></span>
                     <span class="md-hist__s">${esc(x.serviceName)}<small>${esc(firstName(x.employeeName))}</small></span>
                     ${pr}<i class="md-hist__st ${cls}">${lbl}</i></li>`;
             };
