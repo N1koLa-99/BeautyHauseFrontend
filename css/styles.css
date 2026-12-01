@@ -3772,3 +3772,29 @@ html.pf-lock, html.pf-lock body { overflow: hidden; }
 .md-fee__btns .btn { --pad-y: .4rem; --pad-x: .8rem; font-size: .8rem; }
 .md-fee__pay { display: flex; align-items: center; gap: .5rem; margin-top: .55rem; font-weight: 700; cursor: pointer; }
 .md-fee__pay input { width: 18px; height: 18px; accent-color: #D9534F; }
+
+/* Скрита категория (няма активна специалистка) — плочка и дума в лентата. */
+.bento-tile[hidden], .marquee [hidden] { display: none !important; }
+/* Без плочката „Нокти“: Лице и Кола маска заемат цялата дясна половина една под друга. */
+.bento--short .bento-tile--c, .bento--short .bento-tile--d { grid-column: span 2; }
+.bento--short .bento-tile--c .bento-tile__body p, .bento--short .bento-tile--d .bento-tile__body p { display: block; }
+
+/* Екип с по-малко от 3 души (напр. 2, след като Ирина напусна): картите са в средата,
+   със същата ширина като при трима, и с лек симетричен наклон вместо „дупка“ вдясно. */
+#team-preview.cards--3[data-n="2"], #team-list.cards--3[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 380px)); justify-content: center; }
+#team-preview.cards--3[data-n="1"], #team-list.cards--3[data-n="1"] { grid-template-columns: minmax(0, 380px); justify-content: center; }
+@media (min-width: 981px) {
+    #team-preview.cards--3[data-n="2"] { column-gap: 48px; }
+    #team-preview.cards--3[data-n="2"] > .team-card:nth-child(1) { transform: translateY(12px) rotate(-.6deg); }
+    #team-preview.cards--3[data-n="2"] > .team-card:nth-child(2) { transform: translateY(-12px) rotate(.6deg); }
+    #team-preview.cards--3[data-n="2"] > .team-card:nth-child(1):hover { transform: translateY(8px) rotate(-.6deg); }
+    #team-preview.cards--3[data-n="2"] > .team-card:nth-child(2):hover { transform: translateY(-16px) rotate(.6deg); }
+}
+@media (max-width: 980px) and (min-width: 721px) {
+    #team-preview.cards--3[data-n="2"], #team-list.cards--3[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 340px)); }
+}
+/* Телефон: при двама — по-широка карта (бутоните не се свиват), втората наднича отстрани. */
+@media (max-width: 720px) {
+    #team-preview.cards--3[data-n="2"] > *, #team-list.cards--3[data-n="2"] > * { flex-basis: 80%; }
+    #team-preview.cards--3[data-n="1"] > *, #team-list.cards--3[data-n="1"] > * { flex-basis: 100%; }
+}

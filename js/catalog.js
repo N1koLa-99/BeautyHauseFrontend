@@ -304,6 +304,8 @@ function mount(box, opts = {}) {
     Promise.all([loadPrices(), PF ? PF.counts() : Promise.resolve({})]).then(([prices, cnt]) => {
         pfCounts = cnt || {};
         tabs = buildTabs(prices);
+        // Главният каталог казва кои категории реално има (напр. без „Нокти“, ако никоя активна не ги прави).
+        if (opts.fromHash) document.dispatchEvent(new CustomEvent('bh:catalog-cats', { detail: tabs.map(t => t.key) }));
         if (!tabs.find(t => t.key === tabKey)) tabKey = 'all';
         if (pendingOpen) open(...pendingOpen);
         else if (params.get('cat')) open(params.get('cat'), params.get('g'));
@@ -315,6 +317,15 @@ function mount(box, opts = {}) {
 }
 
 window.BHCatalog = { mount, open() {} };
+
+// Категория без нито една процедура на активна специалистка (напр. ноктите, след като Ирина напусна)
+// -> плочката ѝ на началната и думата в лентата се скриват. Връщат се сами, щом някой я поеме.
+document.addEventListener('bh:catalog-cats', (e) => {
+    const have = new Set(e.detail || []);
+    document.querySelectorAll('.bento-tile [data-open-cat]').forEach(a => { a.closest('.bento-tile').hidden = !have.has(a.dataset.openCat); });
+    document.querySelectorAll('.bento').forEach(b => b.classList.toggle('bento--short', [...b.children].some(t => t.hidden)));
+    document.querySelectorAll('[data-cat]').forEach(el => { el.hidden = !have.has(el.dataset.cat); });
+});
 
 document.addEventListener('DOMContentLoaded', () => {
     const box = document.getElementById('bh-catalog');
