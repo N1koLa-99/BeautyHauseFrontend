@@ -10,7 +10,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Рисува картите според текущия размер (телефон: Радина първа; компютър: Радина в средата).
     const paint = () => {
         if (!list) return;
-        box.innerHTML = arrange(list).map((e, i) => teamCardHTML(e, i)).join('');
+        const shown = arrange(list);
+        box.dataset.n = shown.length;   // 1–2 души -> CSS ги центрира (виж „Екип с по-малко от 3“)
+        box.innerHTML = shown.map((e, i) => teamCardHTML(e, i)).join('');
         box.scrollLeft = 0;
         revealNew(box);
     };

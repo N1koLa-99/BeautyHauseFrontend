@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     const paint = () => {
         if (!list) return;
+        box.dataset.n = list.length;   // 1–2 души -> CSS ги центрира
         box.innerHTML = (isMobileLayout() ? teamMobileOrder([...list]) : bossMiddle([...list])).map((e, i) => teamCardHTML(e, i % 3)).join('');
         box.scrollLeft = 0;
         revealNew(box);
