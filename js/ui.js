@@ -117,7 +117,8 @@ function esc(s) {
 const TEAM_PHOTO_BY_NAME = {
     'Радина Димитрова': 'img/RadinaProfilePicture.jpg',
     'Анелия Красимирова': 'img/AniProfilePicture.jpg',
-    'Ирина Загацка': 'img/IrinaProfilePicture.jpg'
+    'Ирина Загацка': 'img/IrinaProfilePicture.jpg',
+    'Габриела Крачунова': 'img/GabrielaProfilePicture.jpg'
 };
 
 /* Споделена карта за член на екипа (ползва се в index.html и team.html). */
