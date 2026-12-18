@@ -403,11 +403,12 @@ window.Calendar = (function () {
             ? `${c.b.startAt.slice(11, 16)}–${(c.b.endAt || '').slice(11, 16)} · ${esc(c.b.clientName || 'Клиент')} · ${esc(c.b.serviceName)}`
             : `${c.r.startAt.slice(11, 16)}–${c.r.endAt.slice(11, 16)} · ${c.r.blockType === 'reserved' ? 'Запазено' : 'Почивка'}${c.r.note ? ' · ' + esc(c.r.note) : ''}`;
         const offsFor = k => { const a = offs[k] || []; return empFilter != null ? a.filter(o => o.employeeId === empFilter) : a; };
-        // Записан час в почивен ден на специалистката -> маркира се, за да се махне ръчно.
-        const inOffDay = b => b.status === 'booked' && (offs[b.startAt.slice(0, 10)] || []).some(o => o.kind === 'off' && o.employeeId === b.employeeId);
+        // Онлайн час в почивен ден на специалистката -> маркира се, за да се махне ръчно.
+        // Ръчните не се маркират: в затворен ден тя си добавя часове нарочно.
+        const inOffDay = b => b.status === 'booked' && b.isOnline && (offs[b.startAt.slice(0, 10)] || []).some(o => o.kind === 'off' && o.employeeId === b.employeeId);
         // Почивки/почивни дни: за служител (собствения график) и шефа (чужд / целия салон).
         const canRest = () => !!(cfg.editable && (cfg.staffId || hasEmps()));
-        const ITEM_SEL = '.sc-bk, .sc-dayoff, .sc-offtag, .sc-sel.is-pend';
+        const ITEM_SEL = '.sc-bk, .sc-dayoff, .sc-offbtn, .sc-offtag, .sc-sel.is-pend';
 
         function visibleDays() {
             const sd = parseK(selKey);
@@ -572,11 +573,22 @@ window.Calendar = (function () {
 
         // Почивен ден в колоната: за една специалистка -> щрихова зона през работното време;
         // в обща колона (няколко специалистки) -> етикетче „Почивен · Име" най-горе.
-        function dayOffHtml(c, wh) {
+        function dayOffHtml(c, wh, taken) {
             const list = offsFor(c.k).filter(o => o.kind === 'off' && (!c.emp || o.employeeId === c.emp.id));
             if (!list.length) return '';
             const ws = clampM((wh || [540, 1110])[0]), we = clampM((wh || [540, 1110])[1]);
             const single = !!c.emp || !cfg.showEmployee || empFilter != null;
+            if (single && !cfg.shared) {
+                // Зоната пропуска докосванията (в затворен ден може да се добавят лични часове);
+                // денят се отваря от етикета — той стои в първото свободно място, за да не го закрие час.
+                const busy = (taken || []).map(x => [toMin(x.startAt), endMin(x)]).sort((a, b) => a[0] - b[0]);
+                let g = ws, ge = we;
+                for (const [s, e] of busy) { if (e <= g) continue; if (s - g >= 30) { ge = Math.min(we, s); break; } g = e; }
+                if (we - g < 30) { g = ws; ge = we; }
+                const o = list[0], bc = `--bc:${empColor(o.employeeId)}`;
+                return `<div class="sc-dayoff is-open" style="top:${pct(ws)};height:${pctD(we - ws)};${bc}"></div>
+                    <div class="sc-dayoff-l" style="top:${pct(g)};height:${pctD(ge - g)}"><button type="button" class="sc-offbtn" data-off="${o.employeeId}" data-k="${c.k}">Почивен ден</button></div>`;
+            }
             if (single)
                 return `<button type="button" class="sc-dayoff" data-off="${list[0].employeeId}" data-k="${c.k}" style="top:${pct(ws)};height:${pctD(we - ws)};--bc:${empColor(list[0].employeeId)}"><span>Почивен ден</span></button>`;
             return `<div class="sc-offtags" style="top:${pct(ws)}">${list.map(o =>
@@ -598,7 +610,7 @@ window.Calendar = (function () {
                 const rests = offsFor(c.k).filter(o => o.kind === 'rest' && (!c.emp || o.employeeId === c.emp.id));
                 const work = wh ? `<div class="sc-work" style="top:${pct(wh[0])};height:${pctD(clampM(wh[1]) - clampM(wh[0]))}"></div>` : '';
                 const nowL = c.k === tk && nm >= DAY_S && nm <= DAY_E ? `<div class="sc-now" style="top:${pct(nm)}"></div>` : '';
-                bodies += `<div class="sc-col" data-k="${c.k}"${c.emp ? ` data-emp="${c.emp.id}"` : ''}>${work}<div class="sc-lines"></div>${dayOffHtml(c, wh)}${blocksHtml(items, rests)}${nowL}</div>`;
+                bodies += `<div class="sc-col" data-k="${c.k}"${c.emp ? ` data-emp="${c.emp.id}"` : ''}>${work}<div class="sc-lines"></div>${dayOffHtml(c, wh, items.concat(rests))}${blocksHtml(items, rests)}${nowL}</div>`;
             });
             let gut = '';
             // Надпис на всеки 15 мин: кръгъл час (плътно), :30 и :15/:45 (по-дребно).
@@ -1258,7 +1270,7 @@ window.Calendar = (function () {
                             ${chipsHtml()}
                         </div>
                         <div class="ad-row-rest"><div class="ad-sum"></div></div>
-                        <div class="ad-off-note hint" style="display:none">Целият ден ще е почивен — никой няма да може да си запише час. Отменя се с клик върху деня в графика.</div>
+                        <div class="ad-off-note hint" style="display:none">Целият ден ще е затворен за онлайн записване. Ти пак можеш да си добавяш часове. Отменя се от „Почивен ден“ в графика.</div>
                         <div class="ad-pair ad-row-client">
                             <label class="field"><span class="ad-lbl">Име на клиента</span>
                                 <input class="input ad-name" type="text" placeholder="напр. Мария" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words"></label>
@@ -1752,6 +1764,8 @@ window.Calendar = (function () {
             document.querySelectorAll('.cal-modal-backdrop').forEach(x => x.remove());
             const isOff = o.kind === 'off', resv = !isOff && o.blockType === 'reserved';
             const d = parseK(isOff ? o.k : o.startAt.slice(0, 10));
+            // Личен час: „Запазено“/почивка в почивен ден.
+            const privDay = !isOff && !cfg.shared && (offs[o.startAt.slice(0, 10)] || []).some(x => x.kind === 'off' && x.employeeId === o.employeeId);
             const time = isOff ? 'цял ден' : `${o.startAt.slice(11, 16)}–${o.endAt.slice(11, 16)}`;
             const backdrop = document.createElement('div');
             backdrop.className = 'cal-modal-backdrop';
@@ -1762,7 +1776,7 @@ window.Calendar = (function () {
                     <div class="cal-modal__meta hint">${WDNAMES[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()].toLowerCase()} · ${time}${cfg.showEmployee ? ' · ' + esc(o.employeeName) : ''}</div>
                     ${!isOff && o.note ? `<div class="rm-note">${esc(o.note)}</div>` : ''}
                     ${(() => { const cl = isOff ? [] : clashesOf(o, true); return cl.length ? `<div class="md-clash" style="margin:.8rem 0 0"><b>⚠ Застъпва се с:</b>${cl.map(c => `<span>${clashLabel(c)}</span>`).join('')}<small>Премести часа или промени времето, за да не се застъпват.</small></div>` : ''; })()}
-                    <div class="hint" style="margin:.7rem 0 1rem">${isOff ? 'В този ден никой не може да си запише час.' : (resv ? 'Часовете са заети — никой не може да си запише онлайн в това време. Клиент и процедура не са въведени.' : 'В това време никой не може да си запише час.')}</div>
+                    <div class="hint" style="margin:.7rem 0 1rem">${isOff ? (cfg.shared ? 'В този ден никой не може да си запише час.' : 'Клиентите не могат да си запишат час онлайн. Ти можеш да си добавяш часове — докосни празно място в деня.') : privDay ? 'Денят е затворен — този час не се вижда от другите служителки.' : (resv ? 'Часовете са заети — никой не може да си запише онлайн в това време. Клиент и процедура не са въведени.' : 'В това време никой не може да си запише час.')}</div>
                     ${cfg.editable ? `<div class="cal-modal__actions">${resv && canAdd() ? `<button class="btn btn--primary rm-fill">Добави клиент и процедура</button>` : ''}${!isOff ? `<button class="btn btn--ghost rm-time-edit">Редактирай времето</button>` : ''}${!isOff ? `<button class="btn btn--ghost rm-note-edit">${o.note ? 'Смени пояснението' : 'Добави пояснение'}</button>` : ''}<button class="btn btn--ghost rm-del" style="color:#D9534F">${isOff ? 'Направи го работен ден' : (resv ? 'Освободи часовете' : 'Премахни почивката')}</button></div>` : ''}
                     <div class="md-msg" style="margin-top:.8rem"></div>
                 </div>`;

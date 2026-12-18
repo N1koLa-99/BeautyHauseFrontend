@@ -1586,6 +1586,15 @@ textarea.input { resize: vertical; min-height: 110px; }
     padding: .15rem .55rem; border-radius: 999px; box-shadow: 0 1px 3px rgba(0,0,0,.12);
     white-space: nowrap;
 }
+/* Свой график: зоната пропуска докосванията (добавят се лични часове), денят се отваря от етикета */
+.sc-dayoff.is-open { cursor: default; pointer-events: none; }
+.sc-dayoff-l { position: absolute; left: 0; right: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: center; padding: .35rem 2px 0; pointer-events: none; }
+.sc-offbtn {
+    pointer-events: auto; position: sticky; top: 52px; max-width: 100%; margin: 0; border: 0; cursor: pointer;
+    font: inherit; font-size: .74rem; font-weight: 700; color: #666; background: #fff;
+    padding: .3rem .55rem; border-radius: 999px; box-shadow: 0 1px 3px rgba(0,0,0,.18);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 /* Почивен ден в обща колона (няколко специалистки) */
 .sc-offtags { position: absolute; left: 2px; right: 2px; z-index: 3; display: flex; flex-direction: column; gap: 2px; pointer-events: none; padding-top: 2px; }
 .sc-offtag {
